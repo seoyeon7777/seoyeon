@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>내 기록장</title>
+  <style>
+    :root {
+      --bg: #f7f7f8;
+      --card: #ffffff;
+      --text: #1f2328;
+      --muted: #6b7280;
+      --accent: #4f6ef7;
+      --accent-hover: #3d5ce5;
+      --danger: #e5484d;
+      --border: #e5e7eb;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111318;
+        --card: #1b1e26;
+        --text: #e6e8ee;
+        --muted: #9aa1ad;
+        --border: #2a2e39;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .container {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 2rem 1rem 4rem;
+    }
+    h1 {
+      font-size: 1.6rem;
+      margin: 0 0 0.25rem;
+    }
+    .subtitle {
+      color: var(--muted);
+      margin: 0 0 1.5rem;
+      font-size: 0.95rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    textarea {
+      width: 100%;
+      min-height: 90px;
+      resize: vertical;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.75rem;
+      font: inherit;
+      background: var(--bg);
+      color: var(--text);
+    }
+    textarea:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: -1px;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.75rem;
+    }
+    button {
+      font: inherit;
+      border: none;
+      border-radius: 8px;
+      padding: 0.55rem 1.1rem;
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+      transition: background 0.15s;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary {
+      background: transparent;
+      color: var(--accent);
+      border: 1px solid var(--accent);
+    }
+    button.secondary:hover {
+      background: rgba(79, 110, 247, 0.08);
+    }
+    button.danger-link {
+      background: transparent;
+      color: var(--danger);
+      padding: 0.25rem 0.5rem;
+      font-size: 0.85rem;
+    }
+    button.danger-link:hover { background: rgba(229, 72, 77, 0.08); }
+    #status {
+      min-height: 1.4em;
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin: 0 0 1rem;
+    }
+    ul#recordList {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    ul#recordList li {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+      padding: 0.9rem 0;
+      border-bottom: 1px solid var(--border);
+    }
+    ul#recordList li:last-child { border-bottom: none; }
+    .record-body { flex: 1; min-width: 0; }
+    .record-text {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .record-date {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 0.25rem;
+    }
+    .empty {
+      color: var(--muted);
+      text-align: center;
+      padding: 1.5rem 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>📒 내 기록장</h1>
+    <p class="subtitle">기록을 남기고, 언제든 다시 불러오세요. 기록은 이 브라우저에 저장됩니다.</p>
+
+    <div class="card">
+      <textarea id="recordInput" placeholder="오늘의 기록을 남겨보세요..."></textarea>
+      <div class="actions">
+        <button id="saveBtn">기록 저장</button>
+        <button id="loadBtn" class="secondary">내 기록 불러오기</button>
+        <button id="clearBtn" class="secondary">전체 삭제</button>
+      </div>
+    </div>
+
+    <p id="status" role="status"></p>
+
+    <div class="card">
+      <ul id="recordList">
+        <li class="empty">아직 불러온 기록이 없습니다. "내 기록 불러오기"를 눌러보세요.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "my-records";
+
+    const input = document.getElementById("recordInput");
+    const list = document.getElementById("recordList");
+    const status = document.getElementById("status");
+
+    function getRecords() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function setRecords(records) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    }
+
+    function showStatus(message) {
+      status.textContent = message;
+    }
+
+    function formatDate(iso) {
+      const d = new Date(iso);
+      return d.toLocaleString("ko-KR", {
+        year: "numeric", month: "long", day: "numeric",
+        hour: "2-digit", minute: "2-digit",
+      });
+    }
+
+    function renderRecords(records) {
+      list.innerHTML = "";
+      if (records.length === 0) {
+        const li = document.createElement("li");
+        li.className = "empty";
+        li.textContent = "저장된 기록이 없습니다.";
+        list.appendChild(li);
+        return;
+      }
+      // 최신 기록이 위로 오도록 역순 표시
+      [...records].reverse().forEach((record) => {
+        const li = document.createElement("li");
+
+        const body = document.createElement("div");
+        body.className = "record-body";
+
+        const text = document.createElement("p");
+        text.className = "record-text";
+        text.textContent = record.text;
+
+        const date = document.createElement("span");
+        date.className = "record-date";
+        date.textContent = formatDate(record.createdAt);
+
+        body.appendChild(text);
+        body.appendChild(date);
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.className = "danger-link";
+        deleteBtn.textContent = "삭제";
+        deleteBtn.addEventListener("click", () => {
+          const remaining = getRecords().filter((r) => r.id !== record.id);
+          setRecords(remaining);
+          renderRecords(remaining);
+          showStatus("기록 1개를 삭제했습니다.");
+        });
+
+        li.appendChild(body);
+        li.appendChild(deleteBtn);
+        list.appendChild(li);
+      });
+    }
+
+    document.getElementById("saveBtn").addEventListener("click", () => {
+      const text = input.value.trim();
+      if (!text) {
+        showStatus("저장할 내용을 입력해주세요.");
+        input.focus();
+        return;
+      }
+      const records = getRecords();
+      records.push({
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+        text,
+        createdAt: new Date().toISOString(),
+      });
+      setRecords(records);
+      input.value = "";
+      renderRecords(records);
+      showStatus("기록을 저장했습니다.");
+    });
+
+    document.getElementById("loadBtn").addEventListener("click", () => {
+      const records = getRecords();
+      renderRecords(records);
+      showStatus(
+        records.length > 0
+          ? `기록 ${records.length}개를 불러왔습니다.`
+          : "저장된 기록이 없습니다. 먼저 기록을 저장해보세요."
+      );
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      const records = getRecords();
+      if (records.length === 0) {
+        showStatus("삭제할 기록이 없습니다.");
+        return;
+      }
+      if (!confirm(`저장된 기록 ${records.length}개를 모두 삭제할까요?`)) return;
+      localStorage.removeItem(STORAGE_KEY);
+      renderRecords([]);
+      showStatus("모든 기록을 삭제했습니다.");
+    });
+
+    // 페이지 진입 시 자동으로 내 기록 불러오기
+    renderRecords(getRecords());
+  </script>
+</body>
+</html>
